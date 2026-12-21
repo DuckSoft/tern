@@ -13,6 +13,10 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Added
+
+- Typing `$…$`, `\(…\)` or `\[…\]` in notes and rendered Markdown files now typesets math as soon as the closing delimiter is typed.
+
 ### Changed
 
 - Tern uses less memory, especially in idle windows, long lists and text-heavy views, and lays out text and lists faster
