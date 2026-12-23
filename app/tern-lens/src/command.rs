@@ -349,6 +349,18 @@ struct Word {
 	glob:   bool,
 }
 
+/// Progress through an unquoted bracket expression such as `[ab]`.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Bracket {
+	/// Not inside a bracket expression.
+	#[default]
+	None,
+	/// Just opened: a leading `!`/`^` or `]` is literal, not the close.
+	Opening,
+	/// Inside the bracket list; an unquoted `]` completes the expression.
+	List,
+}
+
 /// Whether `$` followed by `next` starts a parameter expansion.
 fn parameter(next: Option<char>) -> bool {
 	next.is_some_and(|c| {
@@ -488,7 +500,11 @@ impl Lexer {
 	/// Reads one word.
 	fn word(&mut self) -> Option<Word> {
 		let mut w = Word::default();
+		let mut bracket = Bracket::None;
 		while let Some(c) = self.peek(0) {
+			if bracket != Bracket::None && !matches!(c, '[' | '!' | '^' | ']') {
+				bracket = Bracket::List;
+			}
 			match c {
 				c if c.is_whitespace() => break,
 				c if self.strict && Self::operator(c) => break,
@@ -532,8 +548,33 @@ impl Lexer {
 					w.text.push(c);
 					self.at += 1;
 				},
-				'*' | '?' | '[' => {
+				'*' | '?' => {
 					w.glob = true;
+					w.text.push(c);
+					self.at += 1;
+				},
+				'[' => {
+					bracket = if bracket == Bracket::None {
+						Bracket::Opening
+					} else {
+						Bracket::List
+					};
+					w.text.push(c);
+					self.at += 1;
+				},
+				'!' | '^' if bracket == Bracket::Opening => {
+					w.text.push(c);
+					self.at += 1;
+				},
+				']' => {
+					match bracket {
+						Bracket::Opening => bracket = Bracket::List,
+						Bracket::List => {
+							bracket = Bracket::None;
+							w.glob = true;
+						},
+						Bracket::None => {},
+					}
 					w.text.push(c);
 					self.at += 1;
 				},
@@ -812,6 +853,33 @@ mod tests {
 		let bare = parse("git --version").unwrap();
 		assert_eq!(bare.sub(&valued), None);
 		assert!(bare.rest(&valued).is_empty());
+	}
+
+	#[test]
+	fn pathname_globs_need_complete_unquoted_brackets() {
+		let globs = |line: &str| parse(line).expect(line).globs;
+		assert_eq!(globs("ls [ab]"), ["[ab]"]);
+		assert_eq!(globs("ls foo[a-z]?*"), ["foo[a-z]?*"]);
+		assert_eq!(globs(r"ls []ab] [!x] [[ab] [ab]["), ["[]ab]", "[!x]", "[[ab]", "[ab]["]);
+		assert_eq!(globs(r"ls [a\]]"), ["[a]]"]);
+		assert_eq!(globs(r#"ls [a"b"]"#), ["[ab]"]);
+		for line in [
+			"ls data[",
+			"ls [ab",
+			"ls []",
+			"ls [!]",
+			r"ls \[ab]",
+			"ls '[ab]' \"[ab]\"",
+			r"ls [ab\]",
+			"ls [ab']'",
+			"ls [ab\"]\"",
+			r"ls $'[ab]'",
+		] {
+			assert!(globs(line).is_empty(), "{line:?} should not be a glob");
+		}
+		assert_eq!(args_of("ls [ab']' [ab\"]\""), ["[ab]", "[ab]"]);
+		assert_eq!(globs("ls * ?"), ["*", "?"]);
+		assert_eq!(globs(r"ls '*' \? '[ab]'"), Vec::<String>::new());
 	}
 
 	#[test]

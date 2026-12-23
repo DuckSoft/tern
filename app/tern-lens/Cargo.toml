@@ -12,7 +12,6 @@ stencil-diff.workspace = true
 stencil-i18n.workspace = true
 stencil-filetype.workspace = true
 jiff.workspace = true
-gix-glob = "0.29"
 # The registry's switches, shared by every screen.
 parking_lot.workspace = true
 regex.workspace = true

@@ -10069,7 +10069,6 @@ dependencies = [
 name = "tern-lens"
 version = "0.1.0"
 dependencies = [
- "gix-glob",
  "jiff",
  "parking_lot",
  "regex",
