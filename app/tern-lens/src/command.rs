@@ -66,6 +66,8 @@ pub struct Command<'a> {
 	/// Whether an argument holds a parameter the shell expands (`$name`,
 	/// `${…}`): the words the program got are not the ones in `args`.
 	pub expands: bool,
+	/// Arguments containing unquoted shell glob metacharacters.
+	pub globs:   Vec<String>,
 }
 
 impl<'a> Command<'a> {
@@ -93,6 +95,11 @@ impl<'a> Command<'a> {
 			cwd: run.cwd,
 			line: run.line,
 			expands: words[at + 1..].iter().any(|w| w.param),
+			globs: words[at + 1..]
+				.iter()
+				.filter(|w| w.glob)
+				.map(|w| w.text.clone())
+				.collect(),
 		})
 	}
 }
@@ -338,6 +345,8 @@ struct Word {
 	/// Whether it holds a parameter expansion (`$name`, `${…}`), unquoted or
 	/// in double quotes.
 	param:  bool,
+	/// Whether an unquoted part of the word can expand to paths.
+	glob:   bool,
 }
 
 /// Whether `$` followed by `next` starts a parameter expansion.
@@ -520,6 +529,11 @@ impl Lexer {
 				},
 				'$' if parameter(self.peek(1)) => {
 					w.param = true;
+					w.text.push(c);
+					self.at += 1;
+				},
+				'*' | '?' | '[' => {
+					w.glob = true;
 					w.text.push(c);
 					self.at += 1;
 				},

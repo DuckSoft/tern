@@ -919,6 +919,23 @@ fn ls_view(lines: &[OutputLine], status: Option<i32>, ctx: &Ctx) -> Option<Node>
 		let mut entries = ls_entries(rows, ctx)?;
 		let base = match dir {
 			Some(d) => Some(*d),
+			None if single && ctx.globs.iter().any(|g| g == args[0]) => {
+				// A glob is not a directory prefix. With no directory header,
+				// the names are usable as written if they match the operand.
+				// A single expanded directory's contents may have no header;
+				// don't invent links when we cannot recover that directory.
+				if !has(a, "d", &["directory"])
+					&& entries.iter().any(|e| {
+						!gix_glob::wildmatch(
+							args[0].into(),
+							e.name.as_str().into(),
+							gix_glob::wildmatch::Mode::NO_MATCH_SLASH_LITERAL,
+						)
+					}) {
+					return None;
+				}
+				None
+			},
 			None if single && !(entries.len() == 1 && entries[0].name == args[0]) => Some(args[0]),
 			None => None,
 		};
@@ -2772,6 +2789,31 @@ mod tests {
 		let last = &rows.last().expect("last file")["cells"]["name"]["text"][0];
 		assert_eq!(last["t"], "session-0511.log");
 		assert_eq!(last["href"], "file:///tmp/lensdemo/logs/session-0511.log");
+	}
+
+	#[test]
+	fn glob_listings_link_printed_paths_without_prefixing_the_pattern() {
+		for (command, output, expected) in [
+			("ls", "a.pdf\n", "a.pdf"),
+			("ls *.pdf", "a.pdf\n", "a.pdf"),
+			("ls *.pdf", "a.pdf\nb.pdf\n", "a.pdf"),
+			("ls notes/?.pdf", "notes/a.pdf\n", "notes/a.pdf"),
+			("ls [ab].pdf", "a.pdf\nb.pdf\n", "a.pdf"),
+			("ls -d docs*", "docs-one\n", "docs-one"),
+			("ls 'docs*'", "a.pdf\n", "docs%2A/a.pdf"),
+			(r"ls docs\*", "a.pdf\n", "docs%2A/a.pdf"),
+		] {
+			let node = run(command, output).expect(command);
+			let first = &find(&node, "text")[0]["p"]["spans"][0];
+			assert_eq!(first["href"], format!("file:///tmp/lensdemo/{expected}"), "{command}");
+		}
+		let node = run("ls -l *.pdf", "-rw-r--r--  1 sam staff  940 Dec 22 19:41 a.pdf\n")
+			.expect("long listing");
+		assert_eq!(
+			find(&node, "table")[0]["p"]["rows"][0]["cells"]["name"]["text"][0]["href"],
+			"file:///tmp/lensdemo/a.pdf"
+		);
+		assert!(run("ls docs*", "child.pdf\n").is_none());
 	}
 
 	#[test]
