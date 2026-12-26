@@ -17,7 +17,7 @@ versions (`src/changelog.rs`).
 
 #### omp & agent chats
 
-- Add advisor and Save & apply were buried below the advisor settings in `/advisor configure`
+- `/advisor configure` now puts Add advisor beside the advisor list, opens the list first on phones, and keeps Save separate from individual advisor settings
 
 ## 1.0.4
 

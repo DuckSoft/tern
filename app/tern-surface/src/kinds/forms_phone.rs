@@ -91,6 +91,7 @@ pub struct Sheet {
 	foot:   NodeId,
 	save:   NodeId,
 	quiet:  NodeId,
+	note:   NodeId,
 	/// The search pill (shown while a query is typed).
 	search: NodeId,
 }
@@ -129,6 +130,11 @@ pub fn prefs(
 	let foot = ui.create(Tag::Div);
 	ui.add_class(foot, "ph-foot");
 	ui.add_class(foot, "sf-hidden");
+	let note = ui.create(Tag::Span);
+	ui.add_class(note, "ph-save-note");
+	ui.add_class(note, "sf-hidden");
+	ui.set_attr(note, "role", "status");
+	ui.append(foot, note);
 	let quiet = button(ui, "ph-quiet", "");
 	let save = button(ui, "ph-save", &tr!("forms_phone.save_changes"));
 	ui.append(foot, quiet);
@@ -146,7 +152,7 @@ pub fn prefs(
 	for el in [grab, brand] {
 		drag(cx, root, el);
 	}
-	Sheet { root, back: label, foot, save, quiet, search }
+	Sheet { root, back: label, foot, save, quiet, note, search }
 }
 
 /// A pressable text button with class `class`.
@@ -171,18 +177,23 @@ pub fn prefs_patch(
 	title: &str,
 	sections: &[Value],
 	query: &str,
+	advisor: bool,
 	row_node: impl Fn(&str) -> Option<NodeId>,
 ) {
 	let name = title.split(" \u{b7} ").next().unwrap_or(title).trim();
 	ui.set_text(sheet.back, name);
 	ui.toggle_class(sheet.search, "ph-on", !query.is_empty());
-	let rows = sections.iter().flat_map(|s| {
-		s.get("rows")
-			.and_then(Value::as_array)
-			.into_iter()
-			.flatten()
-	});
+	let rows = sections
+		.iter()
+		.filter(|s| !advisor || s.get("id").and_then(Value::as_str) == Some("file"))
+		.flat_map(|s| {
+			s.get("rows")
+				.and_then(Value::as_array)
+				.into_iter()
+				.flatten()
+		});
 	let (mut save, mut delete) = (None, None);
+	let mut note = None;
 	for row in rows {
 		let r = Props(row.as_object().unwrap_or(&*EMPTY_MAP));
 		let Some(c) = r.obj("control").filter(|c| c.str("k") == Some("action")) else {
@@ -194,6 +205,9 @@ pub fn prefs_patch(
 				let mirrored = save.is_none();
 				if mirrored {
 					save = Some(id);
+					if advisor {
+						note = r.str("warning");
+					}
 				}
 				if let Some(slot) =
 					row_node(id).and_then(|row| below(ui, row, &|ui, n| ui.has_class(n, "pf-ctl")))
@@ -201,12 +215,14 @@ pub fn prefs_patch(
 					ui.toggle_class(slot, "sf-hidden", mirrored);
 				}
 			},
-			Some("delete") if delete.is_none() => {
+			Some("delete") if !advisor && delete.is_none() => {
 				delete = Some((id, r.str("label")));
 			},
 			_ => {},
 		}
 	}
+	ui.toggle_class(sheet.note, "sf-hidden", note.is_none());
+	ui.set_text(sheet.note, note.unwrap_or_default());
 	ui.toggle_class(sheet.foot, "sf-hidden", save.is_none());
 	if let Some(id) = save {
 		action(ui, sheet.save, id, "save");

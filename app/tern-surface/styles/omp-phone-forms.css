@@ -480,6 +480,146 @@
 			}
 		}
 
+		/* Advisors start as a roster; selecting a row pushes its detail under Back. */
+		.sf-prefs > .pf.ph.advisor-prefs {
+			.pf-nav {
+				flex: 1;
+				min-height: 0;
+				overflow-y: auto;
+			}
+			.pf-brand {
+				flex: none;
+			}
+			.pf-advisor-actions {
+				flex: none;
+				gap: 8px;
+				padding: 0 16px 12px;
+			}
+			.pf-advisor-add,
+			.pf-advisor-switch {
+				min-height: var(--tp-ctl, 44px);
+			}
+			.pf-advisor-save,
+			.pf-advisor-warn {
+				display: none;
+			}
+			.pf-advisor-file {
+				flex-direction: row;
+				align-items: center;
+				gap: 8px;
+			}
+			.pf-advisor-scope {
+				flex: 1;
+			}
+			.pf-nav .pf-groups {
+				flex: none;
+				flex-direction: column;
+				align-items: stretch;
+				gap: 0;
+				margin: 0 16px 16px;
+				padding: 0;
+				border-radius: 0;
+				background: none;
+				overflow: visible;
+				mask-image: none;
+			}
+			.pf-nav .pf-groups .pf-group {
+				display: block;
+				&:not(:first-child) .pf-items > .nav-row:first-child {
+					margin-left: 0;
+					&::before {
+						display: none;
+					}
+				}
+			}
+			.pf-nav .pf-items {
+				flex-direction: column;
+			}
+			.pf-nav .pf-groups .pf-group .pf-items > .nav-row {
+				width: 100%;
+				min-height: 52px;
+				height: auto;
+				justify-content: flex-start;
+				gap: 10px;
+				padding: 8px 4px;
+				border-radius: 0;
+				color: var(--t1);
+				box-shadow: inset 0 -1px 0 var(--l1);
+				> .ico {
+					display: block;
+					flex: none;
+				}
+				> .lbl {
+					flex: 1;
+					min-width: 0;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					font: 500 16px/1.3 var(--sans);
+				}
+				> .pf-advisor-chevron {
+					display: block;
+					color: var(--t3);
+				}
+				&.on {
+					background: none;
+					box-shadow: inset 0 -1px 0 var(--l1);
+					color: var(--t1);
+					.ico {
+						color: inherit;
+					}
+				}
+			}
+			.pf-scroll {
+				display: none;
+			}
+			.ph-save-note {
+				min-width: 0;
+				font: 12px/1.4 var(--sans);
+				color: var(--warn-ink);
+			}
+			.ph-save {
+				text-align: center;
+			}
+			&.advisor-detail,
+			&.advisor-search {
+				.pf-nav {
+					flex: none;
+					overflow: visible;
+				}
+				.pf-advisor-actions,
+				.pf-advisor-problems,
+				.pf-nav .pf-groups {
+					display: none;
+				}
+				.pf-scroll {
+					display: block;
+					min-height: 0;
+				}
+			}
+			&.advisor-detail {
+				.ph-foot {
+					display: none;
+				}
+				.pf-brand-t {
+					display: none;
+				}
+				.pf-advisor-back {
+					flex: 1;
+					display: flex;
+					align-items: center;
+					justify-content: flex-start;
+					gap: 4px;
+					min-width: 0;
+					min-height: var(--tp-ctl, 44px);
+					padding: 0;
+					border: 0;
+					background: none;
+					font: 500 17px/1 var(--sans);
+					color: var(--accent-ink);
+				}
+			}
+		}
+
 		/* ---------- the Add MCP server wizard (a large phone sheet, phone_sheet::LARGE): flat touch chips,
 		   the step's primary (accent) the one solid button */
 		.sf-overlay.ph[data-role='omp.overlay.mcpAdd'] {

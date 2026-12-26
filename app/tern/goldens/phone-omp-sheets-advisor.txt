@@ -1,16 +1,14 @@
-# /advisor configure on an iPhone: the Advisors settings as a full-width large sheet (no side dock):
-# the advisors as chips (Reviewer current), Enabled as a switch, the model as the row's value
-# with a chevron (the whole row opens it), Review mode as an inline segmented control, Review interval
-# as an inline − 2 + stepper, the tools as a summary (read, grep, glob, lsp · 4 of 12 ›) that opens
-# omp's tools page, and a footer with Save changes as the one white pill beside a quiet Delete this
-# advisor. Then omp's editors over the page, each a page pushed over the sheet under a ‹ Advisors
-# back capsule instead of a dialog stacked on it: the model picker, the tools checklist, the
-# instructions editor (its own Cancel · title · Submit head) and the review interval card.
+# /advisor configure on a phone: the roster has Add advisor, scope and Save changes.
+# Selecting Reviewer opens its settings under Back, with Delete in the form.
+# The model, tools, instructions and interval editors push over the settings.
 size 390 844 3
 phone
 home-indicator 34
 ready
 surface-play "goldens/fixtures/omp-panel-advisor.jsonl" until s:1#2
+wait 500
+shot phone-omp-sheets-advisor-roster
+click ".pf-nav .nav-row[data-v='advisor:0']"
 wait 500
 freeze-anims
 shot phone-omp-sheets-advisor

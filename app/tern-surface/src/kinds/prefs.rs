@@ -151,6 +151,8 @@ struct Pf {
 	menu:      Option<(NodeId, f32)>,
 	/// The phone sheet's parts, drawn on a phone ([`forms_phone::prefs`]).
 	phone:     Option<forms_phone::Sheet>,
+	/// File-wide controls for omp's advisor roster, separate from the editor.
+	advisor:   Option<AdvisorChrome>,
 	/// Epoch-stamped props cache.
 	props:     Derived<()>,
 	/// Generation counter for `build`.
@@ -161,6 +163,164 @@ struct Pf {
 	row_seq:   u64,
 }
 
+#[derive(Clone, Copy)]
+struct AdvisorChrome {
+	back:     NodeId,
+	scope:    NodeId,
+	add:      NodeId,
+	switch:   NodeId,
+	save:     NodeId,
+	warning:  NodeId,
+	problems: NodeId,
+}
+
+impl AdvisorChrome {
+	fn new(ui: &mut UiDoc, root: NodeId, groups: NodeId) -> Self {
+		let nav = ui.parent(groups).expect("prefs groups are in the nav");
+		let brand = find_class(ui, nav, "pf-brand").expect("prefs nav has a title");
+		let back = advisor_button(ui, brand, "pf-advisor-back");
+		let first = ui.children(brand).first().copied();
+		ui.insert_before(brand, back, first);
+		append_icon(ui, back, Icon::Back);
+		let label = ui.create(Tag::Span);
+		ui.append(back, label);
+		ui.set_attr(back, "data-act", "advisor-back");
+
+		let toolbar = ui.create(Tag::Div);
+		ui.add_class(toolbar, "pf-advisor-actions");
+		ui.insert_before(nav, toolbar, Some(groups));
+		let add = advisor_button(ui, toolbar, "pf-advisor-add");
+		append_icon(ui, add, Icon::Plus);
+		let add_label = ui.create(Tag::Span);
+		ui.append(add, add_label);
+		let file = ui.create(Tag::Div);
+		ui.add_class(file, "pf-advisor-file");
+		ui.append(toolbar, file);
+		let scope = ui.create(Tag::Span);
+		ui.add_class(scope, "pf-advisor-scope");
+		ui.append(file, scope);
+		let actions = ui.create(Tag::Div);
+		ui.add_class(actions, "pf-advisor-file-actions");
+		ui.append(file, actions);
+		let switch = advisor_button(ui, actions, "pf-advisor-switch");
+		let save = advisor_button(ui, actions, "pf-advisor-save");
+		let warning = ui.create(Tag::Span);
+		ui.add_class(warning, "pf-advisor-warn");
+		ui.append(actions, warning);
+		ui.set_attr(warning, "role", "status");
+		let problems = ui.create(Tag::Div);
+		ui.add_class(problems, "pf-advisor-problems");
+		ui.append(nav, problems);
+		ui.add_class(root, "advisor-prefs");
+		Self { back, scope, add, switch, save, warning, problems }
+	}
+
+	fn patch(self, ui: &mut UiDoc, title: &str, file: Props<'_>) {
+		if let Some(&label) = ui.children(self.back).last() {
+			ui.set_text(label, title);
+		}
+		let scope = file.str("title").unwrap_or_default();
+		ui.set_text(self.scope, scope);
+		ui.toggle_class(self.scope, "sf-hidden", scope.is_empty());
+		let mut warning = None;
+		for (act, button) in [("add", self.add), ("scope", self.switch), ("save", self.save)] {
+			let row = file
+				.arr("rows")
+				.iter()
+				.map(obj)
+				.find(|r| advisor_action(*r) == Some(act));
+			ui.toggle_class(button, "sf-hidden", row.is_none());
+			if let Some(row) = row {
+				let control = row.obj("control").expect("advisor action has a control");
+				let label = if act == "add" {
+					row.str("label")
+				} else {
+					control.str("label")
+				};
+				let text = if act == "add" {
+					ui.children(button).last().copied().unwrap_or(button)
+				} else {
+					button
+				};
+				ui.set_text(text, label.unwrap_or_default());
+				ui.set_attr(button, "data-row", row.str("id").unwrap_or_default().to_owned());
+				ui.set_attr(button, "data-act", "act");
+				ui.set_attr(button, "data-a", act);
+				if let Some(reason) = row.str("disabled").filter(|s| !s.is_empty()) {
+					ui.set_attr(button, "disabled", true);
+					ui.set_attr(button, "title", reason.to_owned());
+				} else {
+					ui.remove_attr(button, "disabled");
+					ui.remove_attr(button, "title");
+				}
+				if act == "save" {
+					warning = row.str("warning");
+				}
+			}
+		}
+		ui.set_text(self.warning, warning.unwrap_or_default());
+		ui.toggle_class(self.warning, "sf-hidden", warning.is_none());
+	}
+}
+
+fn advisor_button(ui: &mut UiDoc, parent: NodeId, class: &str) -> NodeId {
+	let button = ui.create(Tag::Button);
+	for class in ["btn", class, "tp-press", "tp-btn"] {
+		ui.add_class(button, class);
+	}
+	ui.append(parent, button);
+	button
+}
+
+fn advisor_action(row: Props<'_>) -> Option<&str> {
+	row.obj("control")
+		.filter(|c| c.str("k") == Some("action"))?
+		.str("act")
+}
+
+/// omp repeats the file commands on each advisor (and on Shared instructions,
+/// which is still present in an empty roster). Keep using the same wire
+/// actions.
+fn advisor_file(p: Props<'_>) -> Option<Props<'_>> {
+	let roster = p.arr("pages").iter().map(obj).any(|entry| {
+		(entry.str("id") == Some("shared") && entry.str("icon") == Some("doc"))
+			|| (entry.str("icon") == Some("advisor")
+				&& entry.str("id").is_some_and(|id| id.starts_with("advisor:")))
+	});
+	if !roster {
+		return None;
+	}
+	p.arr("sections").iter().map(obj).find(|sec| {
+		sec.str("id") == Some("file")
+			&& sec
+				.arr("rows")
+				.iter()
+				.map(obj)
+				.all(|r| matches!(advisor_action(r), Some("save" | "add" | "scope")))
+			&& sec
+				.arr("rows")
+				.iter()
+				.map(obj)
+				.any(|r| advisor_action(r) == Some("add"))
+	})
+}
+
+/// Roster navigation is local; omp still owns selection and the draft. Open a
+/// different advisor only after omp confirms that page (or creates the new id).
+fn advisor_page(ui: &mut UiDoc, root: NodeId, pf: &Pf, page: &str) {
+	let old = pf.nav.as_ref().map(|(pages, _)| pages);
+	let had = |id: &str| {
+		old.and_then(Value::as_array)
+			.is_some_and(|pages| pages.iter().any(|v| obj(v).str("id") == Some(id)))
+	};
+	if let Some(selected) = ui.attr(root, "data-advisor-open").and_then(|v| v.text())
+		&& (selected.as_ref() == page || (selected == "add" && !page.is_empty() && !had(page)))
+	{
+		ui.remove_attr(root, "data-advisor-open");
+		ui.add_class(root, "advisor-detail");
+	}
+	ui.set_attr(root, "data-advisor-page", page.to_owned());
+}
 /// Builds or patches a prefs page.
 pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	if pass.first || m.get::<Pf>().is_none_or(|pf| pf.root.is_none()) {
@@ -409,10 +569,34 @@ fn patch(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, slotted: &[String]) {
 	else {
 		return;
 	};
+	let file = advisor_file(p);
+	if file.is_some()
+		&& pf.advisor.is_none()
+		&& let Some(groups) = pf.groups
+	{
+		pf.advisor = Some(AdvisorChrome::new(ui, root, groups));
+		pf.nav = None;
+		pf.shape = None;
+	}
+	let advisor = pf.advisor.is_some();
+	ui.toggle_class(root, "advisor-search", advisor && !query.is_empty());
+	if advisor && pf.phone.is_some() {
+		advisor_page(ui, root, pf, &page);
+	}
 	let heading = p
 		.str("title")
 		.map_or_else(|| tr!("prefs.settings"), std::borrow::Cow::Borrowed);
-	ui.set_text(title, &heading);
+	let title_text = if advisor {
+		heading
+			.split_once(" · ")
+			.map_or(heading.as_ref(), |(name, _)| name)
+	} else {
+		heading.as_ref()
+	};
+	ui.set_text(title, title_text);
+	if let (Some(chrome), Some(file)) = (pf.advisor, file) {
+		chrome.patch(ui, title_text, file);
+	}
 	ui.set_attr(root, "aria-label", heading.as_ref().to_owned());
 	// With a caret the program's search field has the keys: draw its text
 	// as typed, the caret inside it.
@@ -530,7 +714,7 @@ fn patch(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, slotted: &[String]) {
 		}
 	}
 	if let Some(sheet) = pf.phone {
-		forms_phone::prefs_patch(ui, sheet, &heading, sections, &query, |id| {
+		forms_phone::prefs_patch(ui, sheet, &heading, sections, &query, advisor, |id| {
 			pf.rows.get(id).map(|row| row.0)
 		});
 	}
@@ -635,9 +819,16 @@ fn draw_nav(ui: &mut UiDoc, pf: &Pf, p: Props<'_>, page: Option<&str>) {
 		});
 		let rows = view::keyed_rows(ui, items, rows, |doc, &(e, icon)| {
 			let label = e.str("label").or_else(|| e.str("id")).unwrap_or_default();
-			prefs::nav_item(doc, label, |doc, row| {
+			let row = prefs::nav_item(doc, label, |doc, row| {
 				append_icon(doc, row, icon);
-			})
+			});
+			if pf.advisor.is_some() {
+				let chev = doc.create(Tag::Span);
+				doc.add_class(chev, "pf-advisor-chevron");
+				append_icon(doc, chev, Icon::ChevR);
+				doc.append(row, chev);
+			}
+			row
 		});
 		for (row, (e, _)) in rows {
 			let id = e.str("id").unwrap_or_default();
@@ -687,6 +878,7 @@ fn draw_doc(ui: &mut UiDoc, pf: &mut Pf, p: Props<'_>, query: &str, fresh: bool)
 	}
 	let sections = p.arr("sections");
 	let slotted = pf.slotted.clone();
+	let file = advisor_file(p);
 	let draws = |sec: &Value| {
 		let s = obj(sec);
 		!s.arr("rows").is_empty() || slotted.iter().any(|id| Some(id.as_str()) == s.str("id"))
@@ -717,33 +909,11 @@ fn draw_doc(ui: &mut UiDoc, pf: &mut Pf, p: Props<'_>, query: &str, fresh: bool)
 				hint:  tr!("prefs.this_page_has_no_settings_that").into_owned(),
 			});
 		}
-		// omp's TUI has Add and Save in the roster. Its native pages put
-		// those actions after the advisor fields, which can fill the sheet
-		// on their own. Bring the file section forward, below any warnings.
-		let advisor = p.arr("pages").iter().any(|v| {
-			let entry = obj(v);
-			entry.str("icon") == Some("advisor")
-				&& entry.str("id").is_some_and(|id| id.starts_with("advisor:"))
-		});
-		let file = if advisor {
-			sections
-				.iter()
-				.position(|sec| obj(sec).str("id") == Some("file") && draws(sec))
-		} else {
-			None
-		};
-		let detail = file.and_then(|file| {
-			sections[..file]
-				.iter()
-				.position(|sec| matches!(obj(sec).str("id"), Some("advisor" | "shared")))
-		});
-		for (i, sec) in sections.iter().enumerate() {
-			if let Some(file) = file.filter(|_| detail == Some(i)) {
-				say(Block::Section(&sections[file]));
+		for sec in sections.iter().filter(|sec| draws(sec)) {
+			if file.is_some() && matches!(obj(sec).str("id"), Some("file" | "warnings")) {
+				continue;
 			}
-			if !(detail.is_some() && file == Some(i)) && draws(sec) {
-				say(Block::Section(sec));
-			}
+			say(Block::Section(sec));
 		}
 	} else {
 		let hits: usize = sections
@@ -813,6 +983,22 @@ fn draw_doc(ui: &mut UiDoc, pf: &mut Pf, p: Props<'_>, query: &str, fresh: bool)
 			},
 			Block::Head { .. } | Block::Empty { .. } => {},
 		}
+	}
+	if let Some(chrome) = pf.advisor {
+		let warnings = file.filter(|_| query.is_empty()).and_then(|_| {
+			sections
+				.iter()
+				.find(|sec| obj(sec).str("id") == Some("warnings"))
+		});
+		let rows = warnings
+			.into_iter()
+			.map(|sec| (section_key(sec, &slotted), sec));
+		let blocks =
+			view::keyed_rows(ui, chrome.problems, rows, |doc, sec| mount_section(doc, sec, &slotted));
+		for (el, sec) in blocks {
+			fill_section(ui, pf, el, sec, (&old, fresh));
+		}
+		ui.toggle_class(chrome.problems, "sf-hidden", warnings.is_none());
 	}
 }
 
@@ -1545,10 +1731,23 @@ fn on_click(st: &mut State, ui: &mut UiDoc, e: &mut Event, id: &str, root: NodeI
 	let v = attr(ui, el, "data-v");
 	e.stop();
 	let row = row.unwrap_or_default();
+	let advisor = phone && ui.has_class(root, "advisor-prefs");
+	if advisor && act == "advisor-back" {
+		ui.remove_attr(root, "data-advisor-open");
+		ui.remove_class(root, "advisor-detail");
+		return;
+	}
 	let ev = match act.as_str() {
 		"page" => {
 			if ui.has_class(el, "off") {
 				return;
+			}
+			if advisor && let Some(page) = v.as_ref().filter(|p| p.starts_with("advisor:")) {
+				if attr(ui, root, "data-advisor-page").as_ref() == Some(page) {
+					ui.add_class(root, "advisor-detail");
+				} else {
+					ui.set_attr(root, "data-advisor-open", page.clone());
+				}
 			}
 			json!({ "ev": "action", "id": id, "act": "page", "value": v })
 		},
@@ -1589,7 +1788,20 @@ fn on_click(st: &mut State, ui: &mut UiDoc, e: &mut Event, id: &str, root: NodeI
 			let Some(v) = v else { return };
 			json!({ "ev": "change", "id": id, "item": row, "value": multi_values(ui, root, &row, Some(&v), None) })
 		},
-		"act" => json!({ "ev": "action", "id": id, "act": attr(ui, el, "data-a"), "value": row }),
+		"act" => {
+			let action = attr(ui, el, "data-a");
+			if advisor {
+				match action.as_deref() {
+					Some("add") => ui.set_attr(root, "data-advisor-open", "add"),
+					Some("delete" | "save" | "scope") => {
+						ui.remove_attr(root, "data-advisor-open");
+						ui.remove_class(root, "advisor-detail");
+					},
+					_ => {},
+				}
+			}
+			json!({ "ev": "action", "id": id, "act": action, "value": row })
+		},
 		"reset" => json!({ "ev": "change", "id": id, "item": row, "value": null }),
 		_ => return,
 	};

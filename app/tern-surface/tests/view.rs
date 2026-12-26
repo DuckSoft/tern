@@ -7416,7 +7416,7 @@ fn a_settings_window_reveals_a_focused_section_below_its_pinned_heading() {
 }
 
 #[test]
-fn advisor_file_actions_are_clickable_without_scrolling_past_the_details() {
+fn advisor_file_actions_belong_to_the_sidebar_not_the_editor() {
 	let mut pane = Pane::new();
 	pane.window_settings = true;
 	pane.app.ui.set_viewport(1200.0, 560.0, 1.0);
@@ -7440,20 +7440,95 @@ fn advisor_file_actions_are_clickable_without_scrolling_past_the_details() {
 	}
 	pane.now += 1000.0;
 	pane.sync();
-	let scroll = classed_under(&pane, "pf", "pf-scroll");
-	let visible = pane.app.ui.rect(scroll).raw();
-	for (act, label) in [("add", "Add"), ("save", "Save")] {
-		let button = with_class(&pane, "btn")
-			.into_iter()
-			.find(|&n| pane.app.ui.text_content(n) == label)
-			.expect("file action drawn");
+	assert!(all(&pane, ".pf-doc [data-row=add]").is_empty());
+	assert!(all(&pane, ".pf-doc [data-row=save]").is_empty());
+	let nav = classed_under(&pane, "pf", "pf-nav");
+	let visible = pane.app.ui.rect(nav).raw();
+	for (act, selector) in [("add", ".pf-nav .pf-advisor-add"), ("save", ".pf-nav .pf-advisor-save")]
+	{
+		let [button] = all(&pane, selector)[..] else {
+			panic!("missing {selector}")
+		};
 		let r = pane.app.ui.rect(button).raw();
-		assert!(r.y >= visible.y && r.y + r.h <= visible.y + visible.h, "{label} is in view");
+		assert!(r.y >= visible.y && r.y + r.h <= visible.y + visible.h, "{act} is in view");
 		pane.click(button);
 		assert_eq!(pane.events(), [
 			json!({"ev": "action", "sf": "s1", "id": "pf", "act": act, "value": act})
 		]);
 	}
+}
+
+#[test]
+fn phone_advisor_roster_opens_drafts_and_keeps_file_actions_outside_the_editor() {
+	let mut pane = Pane::new();
+	pane.phone = true;
+	let root = pane.app.ui.root();
+	pane.app.ui.add_class(root, "tn-phone");
+	pane.app.ui.set_viewport(390.0, 844.0, 1.0);
+	let shared = json!({"id": "shared", "label": "Shared instructions", "icon": "doc"});
+	let draft = json!({"id": "advisor:0", "label": "Advisor 1", "icon": "advisor"});
+	let file = |dirty| {
+		json!({"id":"file", "title":"WATCHDOG.yml · project", "rows":[
+			{"id":"save", "label":"Save & apply", "warning": if dirty { Some("Unsaved changes") } else { None },
+				"control":{"k":"action", "label":"Save", "act":"save"}},
+			{"id":"add", "label":"Add advisor", "control":{"k":"action", "label":"Add", "act":"add"}},
+			{"id":"scope", "label":"Scope", "control":{"k":"action", "label":"Open user", "act":"scope"}}
+		]})
+	};
+	let warning = json!({"id":"warnings", "title":"Config problems", "rows":[
+		{"id":"warning:0", "label":"Dropped while loading", "warning":"Invalid entry",
+			"control":{"k":"action", "label":"Save to rewrite", "act":"save"}}
+	]});
+	let fields = json!({"id":"advisor", "title":"Advisor 1", "rows":[
+		{"id":"name", "label":"Name", "control":{"k":"text", "value":"Advisor 1"}},
+		{"id":"delete", "label":"Delete this advisor", "control":{"k":"action", "label":"Delete", "act":"delete"}}
+	]});
+	pane.frame(json!([["add", "layer", "s1", null, {"id":"layer", "k":"col", "c":[
+		{"id":"pf", "k":"prefs", "p":{"title":"Advisors", "page":"shared", "pages":[shared.clone()],
+			"sections":[warning.clone(), file(false)]}}
+	]}]]));
+	pane.sync();
+	pane.pass(1000.0);
+	let button = |pane: &mut Pane, selector: &str| {
+		let [el] = all(pane, selector)[..] else {
+			panic!("missing {selector}")
+		};
+		pane.app.ui.rect(el).raw()
+	};
+	let press = |pane: &mut Pane, selector: &str| {
+		let r = button(pane, selector);
+		assert!(r.h > 0.0, "{selector} is visible");
+		pane.tap_at(r.center());
+	};
+	let action = |act, value| json!({"ev":"action", "sf":"s1", "id":"pf", "act":act, "value":value});
+	assert_eq!(button(&mut pane, ".pf-scroll").h, 0.0);
+	assert_eq!(only_text(&pane, ".pf-advisor-problems .pf-warn"), "Invalid entry");
+	press(&mut pane, ".pf-advisor-switch");
+	assert_eq!(pane.events(), [action("scope", "scope")]);
+	press(&mut pane, ".pf-advisor-add");
+	assert_eq!(pane.events(), [action("add", "add")]);
+	assert_eq!(button(&mut pane, ".pf-scroll").h, 0.0, "wait for omp to create the entry");
+
+	pane.frame(json!([["set", "pf", {"title":"Advisors · unsaved", "page":"advisor:0",
+		"pages":[draft, shared], "sections":[warning, fields, file(true)]}]]));
+	pane.sync();
+	pane.pass(500.0);
+	assert_eq!(button(&mut pane, ".pf-advisor-add").h, 0.0);
+	assert!(button(&mut pane, "[data-row=name].pf-row").h > 0.0);
+	assert!(button(&mut pane, "[data-row=delete].pf-row button").h > 0.0);
+	assert_eq!(button(&mut pane, ".ph-save").h, 0.0);
+	assert_eq!(button(&mut pane, ".ph-quiet").h, 0.0);
+	press(&mut pane, ".pf-advisor-back");
+	assert!(pane.events().is_empty(), "Back does not close or discard the draft in omp");
+	assert_eq!(only_text(&pane, ".ph-save-note"), "Unsaved changes");
+	let row = ".pf-nav .nav-row[data-v='advisor:0']";
+	assert_eq!(only_text(&pane, row), "Advisor 1");
+	press(&mut pane, row);
+	assert_eq!(pane.events(), [action("page", "advisor:0")]);
+	press(&mut pane, ".pf-advisor-back");
+	assert!(pane.events().is_empty());
+	press(&mut pane, ".ph-save");
+	assert_eq!(pane.events(), [action("save", "save")], "Save targets the file, not its warning");
 }
 
 #[test]

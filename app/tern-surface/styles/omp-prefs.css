@@ -72,6 +72,118 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* Advisor actions belong to the roster, not an individual advisor. */
+	.sf-prefs .pf.advisor-prefs {
+		.pf-advisor-back,
+		.pf-advisor-chevron {
+			display: none;
+		}
+		.pf-advisor-actions {
+			flex: none;
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			gap: 8px;
+			min-width: 0;
+		}
+		.pf-advisor-add {
+			align-self: flex-start;
+		}
+		.pf-advisor-file {
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+			min-width: 0;
+		}
+		.pf-advisor-scope {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 12px/1.4 var(--sans);
+			color: var(--t3);
+		}
+		.pf-advisor-file-actions {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 4px;
+		}
+		.pf-advisor-warn {
+			font: 12px/1.4 var(--sans);
+			color: var(--warn-ink);
+		}
+		.pf-advisor-problems {
+			.pf-sec {
+				margin-top: 0;
+			}
+			.pf-row {
+				flex-wrap: wrap;
+			}
+		}
+		.pf-doc > [data-sec='advisor'] > .pf-sec-t,
+		.pf-doc > [data-sec='shared'] > .pf-sec-t {
+			display: none;
+		}
+	}
+	/* A rail of identical advisor icons is not navigable: keep the named sidebar. */
+	.sf-prefs .pf.advisor-prefs.rail:not(.sheet) {
+		.pf-nav {
+			width: 212px;
+			align-items: stretch;
+			padding: 14px 12px;
+		}
+		.pf-brand > span:not(.pf-mark),
+		.pf-search,
+		.nav-head,
+		.nav-row .lbl {
+			display: flex;
+		}
+		.nav-row {
+			width: auto;
+			justify-content: flex-start;
+			padding: 0 8px;
+			.meta {
+				position: static;
+			}
+		}
+	}
+	/* In a compact sheet the names, not identical icons, form a flat scrolling strip. */
+	.sf-prefs .pf.advisor-prefs.sheet:not(.wide):not(.ph) {
+		.pf-advisor-actions {
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+		}
+		.pf-advisor-file {
+			flex: 1;
+			flex-direction: row;
+			align-items: center;
+			gap: 6px;
+		}
+		.pf-advisor-scope {
+			flex: 1;
+		}
+		.pf-advisor-file-actions {
+			flex: none;
+			flex-wrap: nowrap;
+		}
+		.pf-nav .pf-groups {
+			flex: none;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		.pf-nav .nav-row {
+			flex: none;
+			width: auto;
+			gap: 6px;
+			padding: 0 10px;
+			white-space: nowrap;
+			> .lbl {
+				display: block;
+			}
+		}
+	}
 }
 @keyframes sfPfDim {
 	from {
