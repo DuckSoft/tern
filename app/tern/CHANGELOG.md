@@ -13,6 +13,12 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Fixed
+
+#### omp & agent chats
+
+- Add advisor and Save & apply were buried below the advisor settings in `/advisor configure`
+
 ## 1.0.4
 
 ### Added

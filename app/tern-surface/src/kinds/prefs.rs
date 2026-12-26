@@ -715,8 +715,33 @@ fn draw_doc(ui: &mut UiDoc, pf: &mut Pf, p: Props<'_>, query: &str, fresh: bool)
 				hint:  tr!("prefs.this_page_has_no_settings_that").into_owned(),
 			});
 		}
-		for sec in sections.iter().filter(|s| draws(*s)) {
-			say(Block::Section(sec));
+		// omp's TUI has Add and Save in the roster. Its native pages put
+		// those actions after the advisor fields, which can fill the sheet
+		// on their own. Bring the file section forward, below any warnings.
+		let advisor = p.arr("pages").iter().any(|v| {
+			let entry = obj(v);
+			entry.str("icon") == Some("advisor")
+				&& entry.str("id").is_some_and(|id| id.starts_with("advisor:"))
+		});
+		let file = if advisor {
+			sections
+				.iter()
+				.position(|sec| obj(sec).str("id") == Some("file") && draws(sec))
+		} else {
+			None
+		};
+		let detail = file.and_then(|file| {
+			sections[..file]
+				.iter()
+				.position(|sec| matches!(obj(sec).str("id"), Some("advisor" | "shared")))
+		});
+		for (i, sec) in sections.iter().enumerate() {
+			if let Some(file) = file.filter(|_| detail == Some(i)) {
+				say(Block::Section(&sections[file]));
+			}
+			if !(detail.is_some() && file == Some(i)) && draws(sec) {
+				say(Block::Section(sec));
+			}
 		}
 	} else {
 		let hits: usize = sections

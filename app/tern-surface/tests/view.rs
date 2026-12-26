@@ -7416,6 +7416,47 @@ fn a_settings_window_reveals_a_focused_section_below_its_pinned_heading() {
 }
 
 #[test]
+fn advisor_file_actions_are_clickable_without_scrolling_past_the_details() {
+	let mut pane = Pane::new();
+	pane.window_settings = true;
+	pane.app.ui.set_viewport(1200.0, 560.0, 1.0);
+	let detail_rows: Vec<_> = (0..12)
+		.map(|i| json!({"id": format!("field.{i}"), "label": "Advisor setting", "control": {"k": "switch", "on": true}}))
+		.collect();
+	pane.frame(json!([["add", "layer", "s1", null, {"id": "layer", "k": "col", "c": [
+		{"id": "pf", "k": "prefs", "p": {
+			"title": "Advisors", "page": "advisor:0", "pages": [{"id": "advisor:0", "label": "Reviewer", "icon": "advisor"}],
+			"sections": [
+				{"id": "advisor", "title": "Reviewer", "rows": detail_rows},
+				{"id": "file", "title": "WATCHDOG.yml · project", "rows": [
+					{"id": "save", "label": "Save & apply", "control": {"k": "action", "label": "Save", "act": "save"}},
+					{"id": "add", "label": "Add advisor", "control": {"k": "action", "label": "Add", "act": "add"}},
+				]},
+			],
+		}},
+	]}]]));
+	for _ in 0..3 {
+		pane.sync();
+	}
+	pane.now += 1000.0;
+	pane.sync();
+	let scroll = classed_under(&pane, "pf", "pf-scroll");
+	let visible = pane.app.ui.rect(scroll).raw();
+	for (act, label) in [("add", "Add"), ("save", "Save")] {
+		let button = with_class(&pane, "btn")
+			.into_iter()
+			.find(|&n| pane.app.ui.text_content(n) == label)
+			.expect("file action drawn");
+		let r = pane.app.ui.rect(button).raw();
+		assert!(r.y >= visible.y && r.y + r.h <= visible.y + visible.h, "{label} is in view");
+		pane.click(button);
+		assert_eq!(pane.events(), [
+			json!({"ev": "action", "sf": "s1", "id": "pf", "act": act, "value": act})
+		]);
+	}
+}
+
+#[test]
 fn the_markdown_composer_hides_syntax_away_from_the_caret_and_keeps_every_byte() {
 	let mut pane = Pane::new();
 	pane.markdown = true;
