@@ -530,7 +530,9 @@ fn patch(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, slotted: &[String]) {
 		}
 	}
 	if let Some(sheet) = pf.phone {
-		forms_phone::prefs_patch(ui, sheet, &heading, sections, &query);
+		forms_phone::prefs_patch(ui, sheet, &heading, sections, &query, |id| {
+			pf.rows.get(id).map(|row| row.0)
+		});
 	}
 	let focus = p.str("focus").map(str::to_owned);
 	if pf.focus.as_ref().map(|f| &f.0) != focus.as_ref() {

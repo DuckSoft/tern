@@ -7457,6 +7457,56 @@ fn advisor_file_actions_are_clickable_without_scrolling_past_the_details() {
 }
 
 #[test]
+fn phone_prefs_replace_only_the_save_control_mirrored_by_the_footer() {
+	let mut pane = Pane::new();
+	pane.phone = true;
+	let root = pane.app.ui.root();
+	pane.app.ui.add_class(root, "tn-phone");
+	pane.app.ui.set_viewport(390.0, 844.0, 1.0);
+	let save = json!({"id": "save", "label": "Save & apply", "warning": "Unsaved changes",
+		"control": {"k": "action", "label": "Save", "act": "save"}});
+	let rewrite = json!({"id": "rewrite", "label": "Rewrite the file",
+		"control": {"k": "action", "label": "Rewrite", "act": "save"}});
+	let sections = |rows: [Value; 2]| json!([{"id": "file", "title": "WATCHDOG.yml", "rows": rows}]);
+	pane.frame(json!([["add", "layer", "s1", null, {"id": "layer", "k": "col", "c": [
+		{"id": "pf", "k": "prefs", "p": {"title": "Advisors", "page": "advisor:0",
+			"pages": [{"id": "advisor:0", "label": "Reviewer", "icon": "advisor"}],
+			"sections": sections([save.clone(), rewrite.clone()])}}
+	]}]]));
+	pane.sync();
+	pane.pass(1000.0);
+	let shown = |pane: &Pane, selector: &str| {
+		let [el] = all(pane, selector)[..] else {
+			panic!("expected {selector}")
+		};
+		pane.app.ui.rect_now(el).raw().h > 0.0
+	};
+	let press_footer = |pane: &mut Pane, value: &str| {
+		let footer = classed_under(pane, "pf", "ph-save");
+		let at = pane.app.ui.rect(footer).raw().center();
+		pane.tap_at(at);
+		assert_eq!(pane.events(), [
+			json!({"ev": "action", "sf": "s1", "id": "pf", "act": "save", "value": value})
+		]);
+	};
+	let save_button = "[data-row=save].pf-row button";
+	let rewrite_button = "[data-row=rewrite].pf-row button";
+	assert!(!shown(&pane, save_button));
+	assert!(shown(&pane, rewrite_button));
+	assert!(shown(&pane, "[data-row=save].pf-row .pf-warn"));
+	assert_eq!(only_text(&pane, "[data-row=save].pf-row .pf-warn"), "Unsaved changes");
+	press_footer(&mut pane, "save");
+
+	// When the first save action changes, the retained old row gets its button
+	// back.
+	pane.frame(json!([["set", "pf", {"sections": sections([rewrite, save])}]]));
+	pane.sync();
+	assert!(shown(&pane, save_button));
+	assert!(!shown(&pane, rewrite_button));
+	press_footer(&mut pane, "rewrite");
+}
+
+#[test]
 fn the_markdown_composer_hides_syntax_away_from_the_caret_and_keeps_every_byte() {
 	let mut pane = Pane::new();
 	pane.markdown = true;

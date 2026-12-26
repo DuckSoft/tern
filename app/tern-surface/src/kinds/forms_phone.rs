@@ -162,9 +162,17 @@ fn button(ui: &mut UiDoc, class: &str, text: &str) -> NodeId {
 /// Patches the phone parts to the page.
 ///
 /// The back capsule names the page (`title`, less omp's `· unsaved`), the
-/// footer offers the current page's `save` and `delete` actions (rows
-/// `sections` hold), and the search pill shows while `query` is typed.
-pub fn prefs_patch(ui: &mut UiDoc, sheet: Sheet, title: &str, sections: &[Value], query: &str) {
+/// footer offers the current page's `save` and `delete` actions. Only the
+/// mirrored Save control hides; its row still explains the action and shows
+/// its warning. The search pill shows while `query` is typed.
+pub fn prefs_patch(
+	ui: &mut UiDoc,
+	sheet: Sheet,
+	title: &str,
+	sections: &[Value],
+	query: &str,
+	row_node: impl Fn(&str) -> Option<NodeId>,
+) {
 	let name = title.split(" \u{b7} ").next().unwrap_or(title).trim();
 	ui.set_text(sheet.back, name);
 	ui.toggle_class(sheet.search, "ph-on", !query.is_empty());
@@ -182,7 +190,17 @@ pub fn prefs_patch(ui: &mut UiDoc, sheet: Sheet, title: &str, sections: &[Value]
 		};
 		let Some(id) = r.str("id") else { continue };
 		match c.str("act") {
-			Some("save") if save.is_none() => save = Some(id),
+			Some("save") => {
+				let mirrored = save.is_none();
+				if mirrored {
+					save = Some(id);
+				}
+				if let Some(slot) =
+					row_node(id).and_then(|row| below(ui, row, &|ui, n| ui.has_class(n, "pf-ctl")))
+				{
+					ui.toggle_class(slot, "sf-hidden", mirrored);
+				}
+			},
 			Some("delete") if delete.is_none() => {
 				delete = Some((id, r.str("label")));
 			},
